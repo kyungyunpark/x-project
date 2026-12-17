@@ -1,6 +1,9 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const baseURL = "http://localhost:3000";
+// A separate port keeps e2e off a running `next dev` on 3000, and snapshot mode
+// keeps results independent of today's weather.
+const port = 3100;
+const baseURL = `http://localhost:${port}`;
 
 // 브라우저가 이미 설치된 환경(예: Claude Code 원격 세션)에서는
 // PLAYWRIGHT_CHROMIUM_PATH로 실행 파일을 직접 지정한다.
@@ -28,8 +31,12 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "bun run dev",
+    command: `bun run dev --port ${port}`,
     url: baseURL,
+    env: {
+      WEATHER_SNAPSHOT: "docs/specs/snow-check-first-loop/snapshot-2026-12-17.json",
+      WEATHER_NOW: "2026-12-17T11:00",
+    },
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },
