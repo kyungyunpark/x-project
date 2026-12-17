@@ -14,7 +14,28 @@ test("산 후보 목록이 스냅숏 기준 순서와 높이가 들어간 판정
 
   const taegi = page.getByRole("article").first();
   await expect(taegi.getByText("1,261m부터 눈 남아 있음, 그 아래는 남아 있다고 보기 어려움")).toBeVisible();
-  await expect(taegi.getByText(/보정 전 -4\.3℃.*고도 차이 -127m.*보정 후 -3\.47℃.*못 미침/)).toBeVisible();
+  const low = taegi.getByRole("region", { name: "태기산 · 845m" });
+  for (const text of ["-4.3℃", "-127m", "-3.47℃", "못 미침"]) {
+    await expect(low.getByText(text, { exact: false }).first()).toBeVisible();
+  }
+  // One dl item (dt + dd) for the minimum temperature: also check the display order.
+  const tempItem = low.locator("dl > div").filter({ has: page.locator("dt", { hasText: "② 그 높이의 최저기온" }) });
+  await expect(tempItem).toHaveText(/보정 후\s*-3\.47℃\s*못 미침\s*보정 전 -4\.3℃ \(972m 기준\) · 고도 차이 -127m · 기준 -4℃ 이하/);
+});
+
+test("눈 남은 후보 스트립의 칩이 카드 순서대로 있고, 누르면 같은 화면의 그 카드로 이동한다", async ({ page }) => {
+  await page.goto("/");
+  await page.evaluate(() => {
+    (window as unknown as { __sameDoc: boolean }).__sameDoc = true;
+  });
+
+  const strip = page.getByRole("navigation", { name: "눈 남은 후보" });
+  await expect(strip.getByRole("link")).toHaveText(["태기산 1,261m", "치악산 1,288m", "소백산 1,440m", "오대산 1,565m", "설악산 1,708m"]);
+
+  await strip.getByRole("link", { name: "설악산 1,708m" }).click();
+  await expect(page).toHaveURL(/#mountain-1708$/);
+  await expect(page.locator("#mountain-1708")).toBeInViewport();
+  expect(await page.evaluate(() => (window as unknown as { __sameDoc?: boolean }).__sameDoc)).toBe(true);
 });
 
 test("남아 있다고 보기 어려운 후보에서 같은 화면의 눈 남은 후보로 이동한다", async ({ page }) => {
