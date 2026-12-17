@@ -20,7 +20,9 @@ export async function loadReport(): Promise<SnowReport> {
     return buildReport(JSON.parse(raw) as OpenMeteoLocation[], snowAt, THRESHOLDS);
   }
 
+  // Fix the reference hour before the request so a response arriving after midnight still matches.
+  const snowAt = koreaHourNow();
   const res = await fetch(forecastUrl(), { cache: "no-store" });
   if (!res.ok) throw new Error(`Open-Meteo responded ${res.status}`);
-  return buildReport((await res.json()) as OpenMeteoLocation[], koreaHourNow(), THRESHOLDS);
+  return buildReport((await res.json()) as OpenMeteoLocation[], snowAt, THRESHOLDS);
 }

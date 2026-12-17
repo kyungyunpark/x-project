@@ -98,7 +98,7 @@ function MountainCard({
         <CardFooter>
           <a href={`#${cardId(jumpTo)}`} className={buttonVariants({ variant: "outline" })}>
             <ArrowUpIcon data-icon="inline-start" />
-            눈 남은 후보로 이동: {jumpTo.mountain} ({formatAlt(jumpTo.lowestRemainingAltM!)}부터)
+            눈 남은 후보로 이동: {jumpTo.mountain}
           </a>
         </CardFooter>
       )}

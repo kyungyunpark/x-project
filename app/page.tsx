@@ -27,7 +27,7 @@ async function SnowList() {
 
 function SnowListLoading() {
   return (
-    <div className="flex flex-col gap-4" aria-label="기상 값을 불러오는 중">
+    <div className="flex flex-col gap-4" role="status" aria-label="기상 값을 불러오는 중">
       {Array.from({ length: 3 }, (_, i) => (
         <Skeleton key={i} className="h-48 w-full" />
       ))}
