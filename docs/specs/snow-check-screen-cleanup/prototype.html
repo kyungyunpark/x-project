@@ -1,0 +1,947 @@
+<!--
+  prototype shell: the review chrome every prototype starts from.
+
+  Keep this comment in the prototype you grow from here: it is the contract,
+  and later turns work from that file rather than from this one.
+
+  Contract (extend product screens; keep the review shell):
+  - Product:  .sh-stage contains only end-user product UI. Keep review notes,
+               rationale, instructions, and approval controls in conversation.
+  - Screens:  <section data-screen="slug" data-title="Label"> inside .sh-stage.
+               The selector, arrow keys, and #hash routing build themselves.
+               Use one option per product destination or distinct surface,
+               named by its product role. Keep baselines, variants, comparison
+               labels, steps, indexes, and progress out of names and states.
+               Links may use href="#slug".
+  - States:   "Default" is automatic. A screen declares only representative
+               presets in data-states="Empty,Error". Use natural, screen-specific
+               names. Reserve presets for important multi-step results, forced
+               data or errors, or materially different structure; keep one-click
+               and transient states as interactions. Use data-when="Empty" on
+               preset-only elements. Call prototypeShell.setState("Name") on
+               entry and setState("Default") on exit, including when repeated
+               actions cross a preset condition.
+  - Viewport: "vp (m)" cycles full / 390 / 768. The 390 preset is a
+               fixed-height, internally scrolling phone frame. Start a
+               mobile-first prototype by adding class="sh-vp-390" to <body>
+               (or a bootstrap classList.add before the chrome script runs).
+  - Pinning:  keep in-frame bars (tab bars, CTAs) inside the phone with
+               position: sticky; position: fixed pins to the browser window.
+  - Tokens:   replace the project-tokens block with project tokens copied
+               verbatim. Map differing names to --background, --foreground, and
+               --font afterwards; replace network fonts with a system stack and
+               note that substitution. Without a design system, keep this
+               palette as the finished style. When the project ships dark
+               tokens, copy them under .sh-theme-dark, which the shell sets
+               on both the root element and body, so :root.sh-theme-dark and
+               body.sh-theme-dark work too. A .dark class or a
+               prefers-color-scheme media query copied verbatim would follow
+               the reviewer's system instead of the toggle.
+  - Theme:    the light / dark switch (t) changes the product surface only.
+               It appears only when a .sh-theme-dark rule declares dark tokens,
+               so a prototype without them carries no theme control. Prototypes
+               always load light; the review bar keeps its own dark styling in
+               both themes so it still reads as chrome.
+  - Placeholders: .wf-pic stands in for pictures the prototype has no real
+               files for. Use real text everywhere text belongs.
+
+  - Chrome:   Keep exactly the screen selector, selected-screen state selector,
+               viewport cycle, and theme toggle.
+
+  Self-contained by design: no build, no framework, no network.
+-->
+<meta charset="utf-8">
+<title>눈은 몇 미터부터</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* ── project tokens: copied from app/globals.css ── */
+  :root {
+    --card: oklch(1 0 0); --card-foreground: oklch(0.148 0.004 228.8);
+    --primary: oklch(0.488 0.243 264.376); --primary-foreground: oklch(0.97 0.014 254.604);
+    --secondary: oklch(0.967 0.001 286.375); --secondary-foreground: oklch(0.21 0.006 285.885);
+    --muted: oklch(0.94 0.004 247); --muted-foreground: oklch(0.426 0.003 228.8);
+    --success: #84cc16; --success-foreground: oklch(0.148 0.004 228.8); --success-border: #65a30d;
+    --accent: oklch(0.963 0.002 197.1); --accent-foreground: oklch(0.218 0.008 223.9);
+    --destructive: oklch(0.577 0.245 27.325);
+    --border: oklch(0.925 0.005 214.3); --input: oklch(0.925 0.005 214.3); --ring: oklch(0.723 0.014 214.4);
+    --radius: 0.625rem;
+    --background: oklch(0.98 0.002 247); --foreground: oklch(0.148 0.004 228.8);
+    /* Inter (next/font) replaced with a system stack: no network in the prototype. */
+    --font: Inter, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+  }
+  .sh-theme-dark {
+    --background: oklch(0.148 0.004 228.8); --foreground: oklch(0.987 0.002 197.1);
+    --card: oklch(0.218 0.008 223.9); --card-foreground: oklch(0.987 0.002 197.1);
+    --primary: oklch(0.424 0.199 265.638); --primary-foreground: oklch(0.97 0.014 254.604);
+    --secondary: oklch(0.274 0.006 286.033); --secondary-foreground: oklch(0.985 0 0);
+    --muted: oklch(0.275 0.011 216.9); --muted-foreground: oklch(0.794 0.003 228.8);
+    --accent: oklch(0.275 0.011 216.9); --accent-foreground: oklch(0.987 0.002 197.1);
+    --destructive: oklch(0.704 0.191 22.216);
+    --border: oklch(1 0 0 / 18%); --input: oklch(1 0 0 / 15%); --ring: oklch(0.56 0.021 213.5);
+  }
+
+  /* ── review chrome (sh-*): keep; extend product styles elsewhere ── */
+  * { box-sizing: border-box }
+  body {
+    margin: 0; padding: 0 0 40px;
+    background: var(--background, #f6f6f6); color: var(--foreground, #3a3a3a);
+    font-family: var(--font, system-ui, sans-serif);
+  }
+  .sh-bar {
+    position: sticky; top: 0; z-index: 999;
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+    padding: 8px 12px; background: #191a1c; color: #d7d7d7;
+    font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .sh-bar b, .sh-control-label { color: #8a8f98; font-weight: 500 }
+  .sh-control { display: inline-flex; gap: 5px; align-items: center }
+  .sh-bar button {
+    border: 1px solid #3a3d42; background: none; color: inherit;
+    font: inherit; padding: 2px 9px; border-radius: 99px; cursor: pointer;
+  }
+  .sh-bar select {
+    width: 170px; border: 1px solid #3a3d42; background: #232428; color: inherit;
+    font: inherit; padding: 3px 28px 3px 9px; border-radius: 7px; cursor: pointer;
+    color-scheme: dark;
+  }
+  #sh-screen { width: 190px }
+  .sh-bar button.on { background: #d7d7d7; color: #191a1c; border-color: #d7d7d7 }
+  .sh-theme { display: inline-flex; border: 1px solid #3a3d42; border-radius: 99px; overflow: hidden }
+  .sh-theme button { border: 0; border-radius: 0; padding: 2px 10px }
+  .sh-spacer { flex: 1 }
+  .sh-stage { max-width: 960px; margin: 0 auto; padding: 12px 16px 0 }
+  [hidden] { display: none !important }
+
+  /* viewport presets */
+  .sh-vp-390 .sh-stage {
+    max-width: 390px; background: var(--background, #f6f6f6);
+    border: 10px solid #191a1c; border-radius: 28px;
+    padding: 16px 12px; height: min(844px, calc(100dvh - 52px));
+    overflow-y: auto; margin-top: 12px;
+  }
+  .sh-vp-768 .sh-stage {
+    max-width: 768px; border: 1px solid #c4c4c4; border-radius: 12px;
+    padding: 16px; margin-top: 12px;
+  }
+
+  /* placeholders */
+  .wf-pic  { border-radius: 4px; background:
+             repeating-linear-gradient(45deg, #e9e9e9, #e9e9e9 6px, #f2f2f2 6px, #f2f2f2 12px) }
+  .sh-theme-dark .wf-pic { background: repeating-linear-gradient(45deg,
+             color-mix(in srgb, var(--foreground) 16%, transparent) 0 6px,
+             color-mix(in srgb, var(--foreground) 8%, transparent) 6px 12px) }
+
+  html { scroll-padding-top: 40px } /* review bar height; not product */
+  .sh-stage { max-width: 960px }
+  .page { --subtle: var(--muted-foreground); max-width: 48rem; margin: 0 auto; padding: 24px 0 40px; display: flex; flex-direction: column; gap: 24px; font-size: 14px; line-height: 1.5 }
+  .page-header { display: flex; flex-direction: column; gap: 12px }
+  h1 { font-size: 24px; line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; margin: 0 }
+  .alert { border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 16px; display: flex; flex-direction: column; gap: 6px; color: var(--subtle); background: var(--muted) }
+  .alert p { margin: 0 }
+  .alert-thresholds { color: var(--foreground) }
+  .alert-destructive { color: var(--destructive) }
+  .alert-title { font-weight: 500 }
+  .list, .cards { display: flex; flex-direction: column; gap: 16px }
+  .time { margin: 0; color: var(--subtle) }
+  .none { margin: 0; font-weight: 500 }
+  .strip { display: flex; flex-direction: column; gap: 8px }
+  .strip-label { margin: 0; font-weight: 500 }
+  .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px }
+  .chip-alt { color: var(--subtle); font-variant-numeric: tabular-nums }
+  .btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border-radius: 9999px; font-weight: 500; text-decoration: none; color: var(--foreground); white-space: nowrap }
+  .btn-outline { border: 1px solid var(--border); background: var(--card) }
+  .btn-outline:hover { background: var(--muted) }
+  .btn-primary { background: var(--primary); color: var(--primary-foreground) }
+  .btn-primary:hover { background: color-mix(in oklch, var(--primary) 85%, black) }
+  .btn-secondary { background: var(--secondary); color: var(--secondary-foreground); border: 1px solid color-mix(in oklch, var(--foreground) 50%, transparent) }
+  .btn-secondary:hover { background: var(--muted) }
+  .btn:focus-visible { outline: 3px solid color-mix(in oklch, var(--ring) 50%, transparent) }
+  .btn-sm { height: 32px; padding: 0 12px; font-size: 13px }
+  .ic { width: 16px; height: 16px; flex-shrink: 0 }
+  .badge .ic, .met .ic { width: 12px; height: 12px }
+  .badge { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 2px 8px; border-radius: 9999px; font-size: 12px; font-weight: 500; white-space: nowrap; border: 1px solid transparent }
+  .b-default { background: var(--primary); color: var(--primary-foreground) }
+  .b-outline { border-color: color-mix(in oklch, var(--foreground) 30%, transparent); color: var(--foreground) }
+  .b-success { background: var(--success); color: var(--success-foreground); border-color: var(--success-border) }
+  .b-secondary { background: var(--secondary); color: var(--secondary-foreground) }
+  .card { scroll-margin-top: 24px; background: var(--card); color: var(--card-foreground); border-radius: calc(var(--radius) * 1.8); box-shadow: 0 0 0 1px color-mix(in oklch, var(--foreground) 10%, transparent), 0 1px 3px 0 rgb(0 0 0 / .1), 0 1px 2px -1px rgb(0 0 0 / .1); padding: 24px 0; display: flex; flex-direction: column; gap: 24px }
+  .card-header { padding: 0 24px; display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: start }
+  .card-header h2 { margin: 0; font-size: 16px; font-weight: 500 }
+  .verdict { margin: 6px 0 0; font-size: 16px }
+  .card-content { padding: 0 24px; display: flex; flex-direction: column; gap: 12px }
+  .card-footer { padding: 0 24px }
+  .height { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--border); padding-top: 12px }
+  .height:first-child { border-top: 0; padding-top: 0 }
+  .height-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+  .height-head h3 { margin: 0; font-size: 14px; font-weight: 500 }
+  .conds { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px }
+  .cond dt { color: var(--subtle); font-size: 13px }
+  .cond dd { margin: 2px 0 0 }
+  .cond-main { display: flex; flex-wrap: wrap; align-items: center; gap: 8px }
+  .val { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em }
+  .val-label { font-size: 13px; font-weight: 500; color: var(--subtle) }
+  .cond-sub { color: var(--subtle); font-size: 13px; margin-top: 2px }
+  .met { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 500 }
+  .met-ok { color: var(--primary) }
+  .met-no { color: var(--muted-foreground) }
+  .ref { margin: 0; color: var(--subtle); font-size: 13px }
+  .skeleton { height: 192px; border-radius: var(--radius); background: var(--muted); animation: pulse 2s ease-in-out infinite }
+  @keyframes pulse { 50% { opacity: .5 } }
+  /* narrow: stack the two conditions, keep their order */
+  @container stage (max-width: 560px) { .conds { grid-template-columns: 1fr } .card-header, .card-content, .card-footer { padding: 0 16px } .card { padding: 16px 0; gap: 16px } }
+  .sh-stage { container: stage / inline-size }
+  @media (max-width: 560px) { .conds { grid-template-columns: 1fr } }
+</style>
+
+<header class="sh-bar">
+  <b>proto</b>
+  <label class="sh-control"><span class="sh-control-label">screen</span><select id="sh-screen"></select></label>
+  <span class="sh-spacer"></span>
+  <label class="sh-control"><span class="sh-control-label">state</span><select id="sh-state"></select></label>
+  <button id="sh-vp">vp: full (m)</button>
+  <div class="sh-theme" id="sh-theme" role="group" aria-label="theme (t)" hidden>
+    <button data-theme="light">light</button><button data-theme="dark">dark</button>
+  </div>
+</header>
+
+<main class="sh-stage">
+<section data-screen="home" data-title="홈" data-states="눈 남은 후보 없음,불러오는 중,불러오기 실패">
+  <div class="page">
+    <header class="page-header">
+      <h1>지금 걸을 높이에 눈이 남아 있는 산</h1>
+      <div class="alert" role="alert" data-component="Alert">
+        <p>모든 값은 기상 모델 ICON의 예보 값이며 실측이 아닙니다. 적설량은 그 높이의 눈 깊이가 아니라 주변 지역 격자 값입니다. 그 지역 격자의 적설량으로 눈이 왔는지를 보고, 그 높이의 기온으로 눈이 남아 있는지를 가릅니다.</p>
+        <p class="alert-thresholds">기준: 격자 적설량 0.05 m 이상 · 그 높이의 최저기온 -4℃ 이하(기상청 공식 고도로 1km당 6.5℃ 보정) · 강풍 단서 35 km/h 이상</p>
+      </div>
+    </header>
+    <div class="list" data-when="Default,눈 남은 후보 없음">
+      <p class="time">적설 기준 시각 2026-12-17 11:00 (한국 시간) · 기온·풍속 기준 2026-12-17 하루 (한국 시간)</p>
+      <nav class="strip" aria-label="눈 남은 후보" data-component="new:SnowSummaryStrip" data-when="Default">
+    <p class="strip-label">눈 남은 후보 5곳 · 눈 남은 높이가 낮은 순</p>
+    <ul class="chips"><li><a class="btn btn-secondary btn-sm" href="#mountain-1261" data-component="Button">태기산 <span class="chip-alt">1,261m</span><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></a></li><li><a class="btn btn-secondary btn-sm" href="#mountain-1288" data-component="Button">치악산 <span class="chip-alt">1,288m</span><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></a></li><li><a class="btn btn-secondary btn-sm" href="#mountain-1440" data-component="Button">소백산 <span class="chip-alt">1,440m</span><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></a></li><li><a class="btn btn-secondary btn-sm" href="#mountain-1565" data-component="Button">오대산 <span class="chip-alt">1,565m</span><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></a></li><li><a class="btn btn-secondary btn-sm" href="#mountain-1708" data-component="Button">설악산 <span class="chip-alt">1,708m</span><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></a></li></ul>
+  </nav>
+      <p class="none" data-when="눈 남은 후보 없음">오늘 눈이 남아 있는 후보가 없습니다.</p>
+      <div data-when="Default" class="cards"><article class="card" id="mountain-1261" role="article" aria-labelledby="mountain-1261-title" data-component="Card">
+    <header class="card-header">
+      <div>
+        <h2 id="mountain-1261-title">태기산</h2>
+        <p class="verdict">1,261m부터 눈 남아 있음, 그 아래는 남아 있다고 보기 어려움</p>
+      </div>
+      <span class="badge b-default" data-component="Badge">눈 남아 있음</span>
+    </header>
+    <div class="card-content"><section class="height" data-component="new:HeightRow">
+    <div class="height-head">
+      <h3>태기산(정상) · 1,261m</h3>
+      <span class="badge b-default" data-component="Badge">눈 남아 있음</span>
+      
+    </div>
+    <dl class="conds">
+      <div class="cond">
+        <dt>① 격자 적설량</dt>
+        <dd>
+          <div class="cond-main"><span class="val">0.41 m</span><span class="badge b-success" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>충족</span></div>
+          <div class="cond-sub">주변 지역 값 · 기준 0.05 m 이상</div>
+        </dd>
+      </div>
+      <div class="cond">
+        <dt>② 그 높이의 최저기온</dt>
+        <dd>
+          <div class="cond-main"><span class="val"><span class="val-label">보정 후</span> -6.20℃</span><span class="badge b-success" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>충족</span></div>
+          <div class="cond-sub">보정 전 -6.1℃ (1,245m 기준) · 고도 차이 +16m · 기준 -4℃ 이하</div>
+        </dd>
+      </div>
+    </dl>
+    <p class="ref">참고(판정에 쓰지 않음) · 낮 최고기온 -3.0℃ · 최대 풍속 27.7 km/h</p>
+  </section><section class="height" data-component="new:HeightRow">
+    <div class="height-head">
+      <h3>태기산 · 845m</h3>
+      <span class="badge b-outline" data-component="Badge">남아 있다고 보기 어려움</span>
+      
+    </div>
+    <dl class="conds">
+      <div class="cond">
+        <dt>① 격자 적설량</dt>
+        <dd>
+          <div class="cond-main"><span class="val">0.41 m</span><span class="badge b-success" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>충족</span></div>
+          <div class="cond-sub">주변 지역 값 · 기준 0.05 m 이상</div>
+        </dd>
+      </div>
+      <div class="cond">
+        <dt>② 그 높이의 최저기온</dt>
+        <dd>
+          <div class="cond-main"><span class="val"><span class="val-label">보정 후</span> -3.47℃</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">보정 전 -4.3℃ (972m 기준) · 고도 차이 -127m · 기준 -4℃ 이하</div>
+        </dd>
+      </div>
+    </dl>
+    <p class="ref">참고(판정에 쓰지 않음) · 낮 최고기온 -0.4℃ · 최대 풍속 27.7 km/h</p>
+  </section></div>
+    
+  </article><article class="card" id="mountain-1288" role="article" aria-labelledby="mountain-1288-title" data-component="Card">
+    <header class="card-header">
+      <div>
+        <h2 id="mountain-1288-title">치악산</h2>
+        <p class="verdict">1,288m부터 눈 남아 있음, 그 아래는 남아 있다고 보기 어려움</p>
+      </div>
+      <span class="badge b-default" data-component="Badge">눈 남아 있음</span>
+    </header>
+    <div class="card-content"><section class="height" data-component="new:HeightRow">
+    <div class="height-head">
+      <h3>치악산(정상) · 1,288m</h3>
+      <span class="badge b-default" data-component="Badge">눈 남아 있음</span>
+      
+    </div>
+    <dl class="conds">
+      <div class="cond">
+        <dt>① 격자 적설량</dt>
+        <dd>
+          <div class="cond-main"><span class="val">0.39 m</span><span class="badge b-success" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>충족</span></div>
+          <div class="cond-sub">주변 지역 값 · 기준 0.05 m 이상</div>
+        </dd>
+      </div>
+      <div class="cond">
+        <dt>② 그 높이의 최저기온</dt>
+        <dd>
+          <div class="cond-main"><span class="val"><span class="val-label">보정 후</span> -5.36℃</span><span class="badge b-success" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>충족</span></div>
+          <div class="cond-sub">보정 전 -4.9℃ (1,218m 기준) · 고도 차이 +70m · 기준 -4℃ 이하</div>
+        </dd>
+      </div>
+    </dl>
+    <p class="ref">참고(판정에 쓰지 않음) · 낮 최고기온 -3.4℃ · 최대 풍속 24.5 km/h</p>
+  </section><section class="height" data-component="new:HeightRow">
+    <div class="height-head">
+      <h3>치악산(구룡탐방센터) · 265m</h3>
+      <span class="badge b-outline" data-component="Badge">남아 있다고 보기 어려움</span>
+      
+    </div>
+    <dl class="conds">
+      <div class="cond">
+        <dt>① 격자 적설량</dt>
+        <dd>
+          <div class="cond-main"><span class="val">0.00 m</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">주변 지역 값 · 기준 0.05 m 이상</div>
+        </dd>
+      </div>
+      <div class="cond">
+        <dt>② 그 높이의 최저기온</dt>
+        <dd>
+          <div class="cond-main"><span class="val"><span class="val-label">보정 후</span> 1.56℃</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">보정 전 1.5℃ (274m 기준) · 고도 차이 -9m · 기준 -4℃ 이하</div>
+        </dd>
+      </div>
+    </dl>
+    <p class="ref">참고(판정에 쓰지 않음) · 낮 최고기온 4.0℃ · 최대 풍속 23 km/h</p>
+  </section></div>
+    
+  </article><article class="card" id="mountain-1440" role="article" aria-labelledby="mountain-1440-title" data-component="Card">
+    <header class="card-header">
+      <div>
+        <h2 id="mountain-1440-title">소백산</h2>
+        <p class="verdict">1,440m부터 눈 남아 있음, 그 아래는 남아 있다고 보기 어려움</p>
+      </div>
+      <span class="badge b-default" data-component="Badge">눈 남아 있음</span>
+    </header>
+    <div class="card-content"><section class="height" data-component="new:HeightRow">
+    <div class="height-head">
+      <h3>소백산(정상) · 1,440m</h3>
+      <span class="badge b-default" data-component="Badge">눈 남아 있음</span>
+      
+    </div>
+    <dl class="conds">
+      <div class="cond">
+        <dt>① 격자 적설량</dt>
+        <dd>
+          <div class="cond-main"><span class="val">0.37 m</span><span class="badge b-success" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>충족</span></div>
+          <div class="cond-sub">주변 지역 값 · 기준 0.05 m 이상</div>
+        </dd>
+      </div>
+      <div class="cond">
+        <dt>② 그 높이의 최저기온</dt>
+        <dd>
+          <div class="cond-main"><span class="val"><span class="val-label">보정 후</span> -5.84℃</span><span class="badge b-success" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>충족</span></div>
+          <div class="cond-sub">보정 전 -5.7℃ (1,419m 기준) · 고도 차이 +21m · 기준 -4℃ 이하</div>
+        </dd>
+      </div>
+    </dl>
+    <p class="ref">참고(판정에 쓰지 않음) · 낮 최고기온 -3.3℃ · 최대 풍속 27.6 km/h</p>
+  </section><section class="height" data-component="new:HeightRow">
+    <div class="height-head">
+      <h3>소백산(관리사무소) · 439m</h3>
+      <span class="badge b-outline" data-component="Badge">남아 있다고 보기 어려움</span>
+      
+    </div>
+    <dl class="conds">
+      <div class="cond">
+        <dt>① 격자 적설량</dt>
+        <dd>
+          <div class="cond-main"><span class="val">0.00 m</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">주변 지역 값 · 기준 0.05 m 이상</div>
+        </dd>
+      </div>
+      <div class="cond">
+        <dt>② 그 높이의 최저기온</dt>
+        <dd>
+          <div class="cond-main"><span class="val"><span class="val-label">보정 후</span> 0.52℃</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">보정 전 0.3℃ (473m 기준) · 고도 차이 -34m · 기준 -4℃ 이하</div>
+        </dd>
+      </div>
+    </dl>
+    <p class="ref">참고(판정에 쓰지 않음) · 낮 최고기온 3.3℃ · 최대 풍속 23.6 km/h</p>
+  </section></div>
+    
+  </article><article class="card" id="mountain-1565" role="article" aria-labelledby="mountain-1565-title" data-component="Card">
+    <header class="card-header">
+      <div>
+        <h2 id="mountain-1565-title">오대산</h2>
+        <p class="verdict">1,565m부터 눈 남아 있음, 그 아래는 남아 있다고 보기 어려움</p>
+      </div>
+      <span class="badge b-default" data-component="Badge">눈 남아 있음</span>
+    </header>
+    <div class="card-content"><section class="height" data-component="new:HeightRow">
+    <div class="height-head">
+      <h3>오대산(정상) · 1,565m</h3>
+      <span class="badge b-default" data-component="Badge">눈 남아 있음</span>
+      
+    </div>
+    <dl class="conds">
+      <div class="cond">
+        <dt>① 격자 적설량</dt>
+        <dd>
+          <div class="cond-main"><span class="val">0.39 m</span><span class="badge b-success" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>충족</span></div>
+          <div class="cond-sub">주변 지역 값 · 기준 0.05 m 이상</div>
+        </dd>
+      </div>
+      <div class="cond">
+        <dt>② 그 높이의 최저기온</dt>
+        <dd>
+          <div class="cond-main"><span class="val"><span class="val-label">보정 후</span> -8.46℃</span><span class="badge b-success" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>충족</span></div>
+          <div class="cond-sub">보정 전 -8.3℃ (1,540m 기준) · 고도 차이 +25m · 기준 -4℃ 이하</div>
+        </dd>
+      </div>
+    </dl>
+    <p class="ref">참고(판정에 쓰지 않음) · 낮 최고기온 -3.9℃ · 최대 풍속 33.5 km/h</p>
+  </section><section class="height" data-component="new:HeightRow">
+    <div class="height-head">
+      <h3>오대산(탐방센터) · 612m</h3>
+      <span class="badge b-outline" data-component="Badge">남아 있다고 보기 어려움</span>
+      <span class="badge b-secondary" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.8 19.6A2 2 0 1 0 14 16H2"/><path d="M17.5 8a2.5 2.5 0 1 1 2 4H2"/><path d="M9.8 4.4A2 2 0 1 1 11 8H2"/></svg>강풍 단서: 최대 풍속 36.4 km/h</span>
+    </div>
+    <dl class="conds">
+      <div class="cond">
+        <dt>① 격자 적설량</dt>
+        <dd>
+          <div class="cond-main"><span class="val">0.38 m</span><span class="badge b-success" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>충족</span></div>
+          <div class="cond-sub">주변 지역 값 · 기준 0.05 m 이상</div>
+        </dd>
+      </div>
+      <div class="cond">
+        <dt>② 그 높이의 최저기온</dt>
+        <dd>
+          <div class="cond-main"><span class="val"><span class="val-label">보정 후</span> -2.10℃</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">보정 전 -2.3℃ (643m 기준) · 고도 차이 -31m · 기준 -4℃ 이하</div>
+        </dd>
+      </div>
+    </dl>
+    <p class="ref">참고(판정에 쓰지 않음) · 낮 최고기온 2.0℃ · 최대 풍속 36.4 km/h</p>
+  </section></div>
+    
+  </article><article class="card" id="mountain-1708" role="article" aria-labelledby="mountain-1708-title" data-component="Card">
+    <header class="card-header">
+      <div>
+        <h2 id="mountain-1708-title">설악산</h2>
+        <p class="verdict">1,708m부터 눈 남아 있음, 그 아래는 남아 있다고 보기 어려움</p>
+      </div>
+      <span class="badge b-default" data-component="Badge">눈 남아 있음</span>
+    </header>
+    <div class="card-content"><section class="height" data-component="new:HeightRow">
+    <div class="height-head">
+      <h3>설악산(정상) · 1,708m</h3>
+      <span class="badge b-default" data-component="Badge">눈 남아 있음</span>
+      <span class="badge b-secondary" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.8 19.6A2 2 0 1 0 14 16H2"/><path d="M17.5 8a2.5 2.5 0 1 1 2 4H2"/><path d="M9.8 4.4A2 2 0 1 1 11 8H2"/></svg>강풍 단서: 최대 풍속 37.6 km/h</span>
+    </div>
+    <dl class="conds">
+      <div class="cond">
+        <dt>① 격자 적설량</dt>
+        <dd>
+          <div class="cond-main"><span class="val">0.41 m</span><span class="badge b-success" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>충족</span></div>
+          <div class="cond-sub">주변 지역 값 · 기준 0.05 m 이상</div>
+        </dd>
+      </div>
+      <div class="cond">
+        <dt>② 그 높이의 최저기온</dt>
+        <dd>
+          <div class="cond-main"><span class="val"><span class="val-label">보정 후</span> -9.64℃</span><span class="badge b-success" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>충족</span></div>
+          <div class="cond-sub">보정 전 -9.3℃ (1,656m 기준) · 고도 차이 +52m · 기준 -4℃ 이하</div>
+        </dd>
+      </div>
+    </dl>
+    <p class="ref">참고(판정에 쓰지 않음) · 낮 최고기온 -5.7℃ · 최대 풍속 37.6 km/h</p>
+  </section><section class="height" data-component="new:HeightRow">
+    <div class="height-head">
+      <h3>설악산(권금성대피소) · 781m</h3>
+      <span class="badge b-outline" data-component="Badge">남아 있다고 보기 어려움</span>
+      <span class="badge b-secondary" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.8 19.6A2 2 0 1 0 14 16H2"/><path d="M17.5 8a2.5 2.5 0 1 1 2 4H2"/><path d="M9.8 4.4A2 2 0 1 1 11 8H2"/></svg>강풍 단서: 최대 풍속 36.7 km/h</span>
+    </div>
+    <dl class="conds">
+      <div class="cond">
+        <dt>① 격자 적설량</dt>
+        <dd>
+          <div class="cond-main"><span class="val">0.36 m</span><span class="badge b-success" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>충족</span></div>
+          <div class="cond-sub">주변 지역 값 · 기준 0.05 m 이상</div>
+        </dd>
+      </div>
+      <div class="cond">
+        <dt>② 그 높이의 최저기온</dt>
+        <dd>
+          <div class="cond-main"><span class="val"><span class="val-label">보정 후</span> -3.13℃</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">보정 전 -3.0℃ (761m 기준) · 고도 차이 +20m · 기준 -4℃ 이하</div>
+        </dd>
+      </div>
+    </dl>
+    <p class="ref">참고(판정에 쓰지 않음) · 낮 최고기온 0.7℃ · 최대 풍속 36.7 km/h</p>
+  </section></div>
+    
+  </article><article class="card" id="mountain-749" role="article" aria-labelledby="mountain-749-title" data-component="Card">
+    <header class="card-header">
+      <div>
+        <h2 id="mountain-749-title">월출산</h2>
+        <p class="verdict">84m·749m 모두 남아 있다고 보기 어려움</p>
+      </div>
+      <span class="badge b-outline" data-component="Badge">남아 있다고 보기 어려움</span>
+    </header>
+    <div class="card-content"><section class="height" data-component="new:HeightRow">
+    <div class="height-head">
+      <h3>월출산(정상) · 749m</h3>
+      <span class="badge b-outline" data-component="Badge">남아 있다고 보기 어려움</span>
+      
+    </div>
+    <dl class="conds">
+      <div class="cond">
+        <dt>① 격자 적설량</dt>
+        <dd>
+          <div class="cond-main"><span class="val">0.00 m</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">주변 지역 값 · 기준 0.05 m 이상</div>
+        </dd>
+      </div>
+      <div class="cond">
+        <dt>② 그 높이의 최저기온</dt>
+        <dd>
+          <div class="cond-main"><span class="val"><span class="val-label">보정 후</span> -0.84℃</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">보정 전 -0.7℃ (727m 기준) · 고도 차이 +22m · 기준 -4℃ 이하</div>
+        </dd>
+      </div>
+    </dl>
+    <p class="ref">참고(판정에 쓰지 않음) · 낮 최고기온 3.4℃ · 최대 풍속 27.7 km/h</p>
+  </section><section class="height" data-component="new:HeightRow">
+    <div class="height-head">
+      <h3>월출산(관리사무소) · 84m</h3>
+      <span class="badge b-outline" data-component="Badge">남아 있다고 보기 어려움</span>
+      
+    </div>
+    <dl class="conds">
+      <div class="cond">
+        <dt>① 격자 적설량</dt>
+        <dd>
+          <div class="cond-main"><span class="val">0.00 m</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">주변 지역 값 · 기준 0.05 m 이상</div>
+        </dd>
+      </div>
+      <div class="cond">
+        <dt>② 그 높이의 최저기온</dt>
+        <dd>
+          <div class="cond-main"><span class="val"><span class="val-label">보정 후</span> 3.51℃</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">보정 전 3.6℃ (70m 기준) · 고도 차이 +14m · 기준 -4℃ 이하</div>
+        </dd>
+      </div>
+    </dl>
+    <p class="ref">참고(판정에 쓰지 않음) · 낮 최고기온 7.7℃ · 최대 풍속 27.7 km/h</p>
+  </section></div>
+    <footer class="card-footer"><a class="btn btn-primary" href="#mountain-1261" data-component="Button"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>눈 남은 후보로 이동: 태기산</a></footer>
+  </article><article class="card" id="mountain-722" role="article" aria-labelledby="mountain-722-title" data-component="Card">
+    <header class="card-header">
+      <div>
+        <h2 id="mountain-722-title">주왕산</h2>
+        <p class="verdict">276m·722m 모두 남아 있다고 보기 어려움</p>
+      </div>
+      <span class="badge b-outline" data-component="Badge">남아 있다고 보기 어려움</span>
+    </header>
+    <div class="card-content"><section class="height" data-component="new:HeightRow">
+    <div class="height-head">
+      <h3>주왕산(정상) · 722m</h3>
+      <span class="badge b-outline" data-component="Badge">남아 있다고 보기 어려움</span>
+      
+    </div>
+    <dl class="conds">
+      <div class="cond">
+        <dt>① 격자 적설량</dt>
+        <dd>
+          <div class="cond-main"><span class="val">0.00 m</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">주변 지역 값 · 기준 0.05 m 이상</div>
+        </dd>
+      </div>
+      <div class="cond">
+        <dt>② 그 높이의 최저기온</dt>
+        <dd>
+          <div class="cond-main"><span class="val"><span class="val-label">보정 후</span> -1.53℃</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">보정 전 -1.3℃ (686m 기준) · 고도 차이 +36m · 기준 -4℃ 이하</div>
+        </dd>
+      </div>
+    </dl>
+    <p class="ref">참고(판정에 쓰지 않음) · 낮 최고기온 3.6℃ · 최대 풍속 27 km/h</p>
+  </section><section class="height" data-component="new:HeightRow">
+    <div class="height-head">
+      <h3>주왕산(탐방안내소) · 276m</h3>
+      <span class="badge b-outline" data-component="Badge">남아 있다고 보기 어려움</span>
+      
+    </div>
+    <dl class="conds">
+      <div class="cond">
+        <dt>① 격자 적설량</dt>
+        <dd>
+          <div class="cond-main"><span class="val">0.00 m</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">주변 지역 값 · 기준 0.05 m 이상</div>
+        </dd>
+      </div>
+      <div class="cond">
+        <dt>② 그 높이의 최저기온</dt>
+        <dd>
+          <div class="cond-main"><span class="val"><span class="val-label">보정 후</span> 1.39℃</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">보정 전 1.4℃ (274m 기준) · 고도 차이 +2m · 기준 -4℃ 이하</div>
+        </dd>
+      </div>
+    </dl>
+    <p class="ref">참고(판정에 쓰지 않음) · 낮 최고기온 6.5℃ · 최대 풍속 27 km/h</p>
+  </section></div>
+    <footer class="card-footer"><a class="btn btn-primary" href="#mountain-1261" data-component="Button"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>눈 남은 후보로 이동: 태기산</a></footer>
+  </article><article class="card" id="mountain-1915" role="article" aria-labelledby="mountain-1915-title" data-component="Card">
+    <header class="card-header">
+      <div>
+        <h2 id="mountain-1915-title">지리산</h2>
+        <p class="verdict">492m·1,915m 모두 남아 있다고 보기 어려움</p>
+      </div>
+      <span class="badge b-outline" data-component="Badge">남아 있다고 보기 어려움</span>
+    </header>
+    <div class="card-content"><section class="height" data-component="new:HeightRow">
+    <div class="height-head">
+      <h3>지리산(정상) · 1,915m</h3>
+      <span class="badge b-outline" data-component="Badge">남아 있다고 보기 어려움</span>
+      
+    </div>
+    <dl class="conds">
+      <div class="cond">
+        <dt>① 격자 적설량</dt>
+        <dd>
+          <div class="cond-main"><span class="val">0.00 m</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">주변 지역 값 · 기준 0.05 m 이상</div>
+        </dd>
+      </div>
+      <div class="cond">
+        <dt>② 그 높이의 최저기온</dt>
+        <dd>
+          <div class="cond-main"><span class="val"><span class="val-label">보정 후</span> -8.13℃</span><span class="badge b-success" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>충족</span></div>
+          <div class="cond-sub">보정 전 -7.8℃ (1,865m 기준) · 고도 차이 +50m · 기준 -4℃ 이하</div>
+        </dd>
+      </div>
+    </dl>
+    <p class="ref">참고(판정에 쓰지 않음) · 낮 최고기온 -3.1℃ · 최대 풍속 13.4 km/h</p>
+  </section><section class="height" data-component="new:HeightRow">
+    <div class="height-head">
+      <h3>지리산(뱀사골) · 492m</h3>
+      <span class="badge b-outline" data-component="Badge">남아 있다고 보기 어려움</span>
+      
+    </div>
+    <dl class="conds">
+      <div class="cond">
+        <dt>① 격자 적설량</dt>
+        <dd>
+          <div class="cond-main"><span class="val">0.00 m</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">주변 지역 값 · 기준 0.05 m 이상</div>
+        </dd>
+      </div>
+      <div class="cond">
+        <dt>② 그 높이의 최저기온</dt>
+        <dd>
+          <div class="cond-main"><span class="val"><span class="val-label">보정 후</span> 0.42℃</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">보정 전 0.5℃ (479m 기준) · 고도 차이 +13m · 기준 -4℃ 이하</div>
+        </dd>
+      </div>
+    </dl>
+    <p class="ref">참고(판정에 쓰지 않음) · 낮 최고기온 5.1℃ · 최대 풍속 19.7 km/h</p>
+  </section></div>
+    <footer class="card-footer"><a class="btn btn-primary" href="#mountain-1261" data-component="Button"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>눈 남은 후보로 이동: 태기산</a></footer>
+  </article></div>
+      <div data-when="눈 남은 후보 없음" class="cards"><article class="card" id="mountain-749" role="article" aria-labelledby="mountain-749-title" data-component="Card">
+    <header class="card-header">
+      <div>
+        <h2 id="mountain-749-title">월출산</h2>
+        <p class="verdict">84m·749m 모두 남아 있다고 보기 어려움</p>
+      </div>
+      <span class="badge b-outline" data-component="Badge">남아 있다고 보기 어려움</span>
+    </header>
+    <div class="card-content"><section class="height" data-component="new:HeightRow">
+    <div class="height-head">
+      <h3>월출산(정상) · 749m</h3>
+      <span class="badge b-outline" data-component="Badge">남아 있다고 보기 어려움</span>
+      
+    </div>
+    <dl class="conds">
+      <div class="cond">
+        <dt>① 격자 적설량</dt>
+        <dd>
+          <div class="cond-main"><span class="val">0.00 m</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">주변 지역 값 · 기준 0.05 m 이상</div>
+        </dd>
+      </div>
+      <div class="cond">
+        <dt>② 그 높이의 최저기온</dt>
+        <dd>
+          <div class="cond-main"><span class="val"><span class="val-label">보정 후</span> -0.84℃</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">보정 전 -0.7℃ (727m 기준) · 고도 차이 +22m · 기준 -4℃ 이하</div>
+        </dd>
+      </div>
+    </dl>
+    <p class="ref">참고(판정에 쓰지 않음) · 낮 최고기온 3.4℃ · 최대 풍속 27.7 km/h</p>
+  </section><section class="height" data-component="new:HeightRow">
+    <div class="height-head">
+      <h3>월출산(관리사무소) · 84m</h3>
+      <span class="badge b-outline" data-component="Badge">남아 있다고 보기 어려움</span>
+      
+    </div>
+    <dl class="conds">
+      <div class="cond">
+        <dt>① 격자 적설량</dt>
+        <dd>
+          <div class="cond-main"><span class="val">0.00 m</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">주변 지역 값 · 기준 0.05 m 이상</div>
+        </dd>
+      </div>
+      <div class="cond">
+        <dt>② 그 높이의 최저기온</dt>
+        <dd>
+          <div class="cond-main"><span class="val"><span class="val-label">보정 후</span> 3.51℃</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">보정 전 3.6℃ (70m 기준) · 고도 차이 +14m · 기준 -4℃ 이하</div>
+        </dd>
+      </div>
+    </dl>
+    <p class="ref">참고(판정에 쓰지 않음) · 낮 최고기온 7.7℃ · 최대 풍속 27.7 km/h</p>
+  </section></div>
+    
+  </article><article class="card" id="mountain-722" role="article" aria-labelledby="mountain-722-title" data-component="Card">
+    <header class="card-header">
+      <div>
+        <h2 id="mountain-722-title">주왕산</h2>
+        <p class="verdict">276m·722m 모두 남아 있다고 보기 어려움</p>
+      </div>
+      <span class="badge b-outline" data-component="Badge">남아 있다고 보기 어려움</span>
+    </header>
+    <div class="card-content"><section class="height" data-component="new:HeightRow">
+    <div class="height-head">
+      <h3>주왕산(정상) · 722m</h3>
+      <span class="badge b-outline" data-component="Badge">남아 있다고 보기 어려움</span>
+      
+    </div>
+    <dl class="conds">
+      <div class="cond">
+        <dt>① 격자 적설량</dt>
+        <dd>
+          <div class="cond-main"><span class="val">0.00 m</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">주변 지역 값 · 기준 0.05 m 이상</div>
+        </dd>
+      </div>
+      <div class="cond">
+        <dt>② 그 높이의 최저기온</dt>
+        <dd>
+          <div class="cond-main"><span class="val"><span class="val-label">보정 후</span> -1.53℃</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">보정 전 -1.3℃ (686m 기준) · 고도 차이 +36m · 기준 -4℃ 이하</div>
+        </dd>
+      </div>
+    </dl>
+    <p class="ref">참고(판정에 쓰지 않음) · 낮 최고기온 3.6℃ · 최대 풍속 27 km/h</p>
+  </section><section class="height" data-component="new:HeightRow">
+    <div class="height-head">
+      <h3>주왕산(탐방안내소) · 276m</h3>
+      <span class="badge b-outline" data-component="Badge">남아 있다고 보기 어려움</span>
+      
+    </div>
+    <dl class="conds">
+      <div class="cond">
+        <dt>① 격자 적설량</dt>
+        <dd>
+          <div class="cond-main"><span class="val">0.00 m</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">주변 지역 값 · 기준 0.05 m 이상</div>
+        </dd>
+      </div>
+      <div class="cond">
+        <dt>② 그 높이의 최저기온</dt>
+        <dd>
+          <div class="cond-main"><span class="val"><span class="val-label">보정 후</span> 1.39℃</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">보정 전 1.4℃ (274m 기준) · 고도 차이 +2m · 기준 -4℃ 이하</div>
+        </dd>
+      </div>
+    </dl>
+    <p class="ref">참고(판정에 쓰지 않음) · 낮 최고기온 6.5℃ · 최대 풍속 27 km/h</p>
+  </section></div>
+    
+  </article><article class="card" id="mountain-1915" role="article" aria-labelledby="mountain-1915-title" data-component="Card">
+    <header class="card-header">
+      <div>
+        <h2 id="mountain-1915-title">지리산</h2>
+        <p class="verdict">492m·1,915m 모두 남아 있다고 보기 어려움</p>
+      </div>
+      <span class="badge b-outline" data-component="Badge">남아 있다고 보기 어려움</span>
+    </header>
+    <div class="card-content"><section class="height" data-component="new:HeightRow">
+    <div class="height-head">
+      <h3>지리산(정상) · 1,915m</h3>
+      <span class="badge b-outline" data-component="Badge">남아 있다고 보기 어려움</span>
+      
+    </div>
+    <dl class="conds">
+      <div class="cond">
+        <dt>① 격자 적설량</dt>
+        <dd>
+          <div class="cond-main"><span class="val">0.00 m</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">주변 지역 값 · 기준 0.05 m 이상</div>
+        </dd>
+      </div>
+      <div class="cond">
+        <dt>② 그 높이의 최저기온</dt>
+        <dd>
+          <div class="cond-main"><span class="val"><span class="val-label">보정 후</span> -8.13℃</span><span class="badge b-success" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>충족</span></div>
+          <div class="cond-sub">보정 전 -7.8℃ (1,865m 기준) · 고도 차이 +50m · 기준 -4℃ 이하</div>
+        </dd>
+      </div>
+    </dl>
+    <p class="ref">참고(판정에 쓰지 않음) · 낮 최고기온 -3.1℃ · 최대 풍속 13.4 km/h</p>
+  </section><section class="height" data-component="new:HeightRow">
+    <div class="height-head">
+      <h3>지리산(뱀사골) · 492m</h3>
+      <span class="badge b-outline" data-component="Badge">남아 있다고 보기 어려움</span>
+      
+    </div>
+    <dl class="conds">
+      <div class="cond">
+        <dt>① 격자 적설량</dt>
+        <dd>
+          <div class="cond-main"><span class="val">0.00 m</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">주변 지역 값 · 기준 0.05 m 이상</div>
+        </dd>
+      </div>
+      <div class="cond">
+        <dt>② 그 높이의 최저기온</dt>
+        <dd>
+          <div class="cond-main"><span class="val"><span class="val-label">보정 후</span> 0.42℃</span><span class="badge b-outline" data-component="Badge"><svg class="ic " viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>못 미침</span></div>
+          <div class="cond-sub">보정 전 0.5℃ (479m 기준) · 고도 차이 +13m · 기준 -4℃ 이하</div>
+        </dd>
+      </div>
+    </dl>
+    <p class="ref">참고(판정에 쓰지 않음) · 낮 최고기온 5.1℃ · 최대 풍속 19.7 km/h</p>
+  </section></div>
+    
+  </article></div>
+    </div>
+    <div class="cards" role="status" aria-label="기상 값을 불러오는 중" data-when="불러오는 중">
+      <div class="skeleton" data-component="Skeleton"></div><div class="skeleton" data-component="Skeleton"></div><div class="skeleton" data-component="Skeleton"></div>
+    </div>
+    <div class="alert alert-destructive" role="alert" data-component="Alert" data-when="불러오기 실패">
+      <p class="alert-title">기상 값을 불러오지 못했습니다</p>
+      <p>값이 없어서 판정하지 않았습니다. 잠시 뒤 새로고침해 주세요.</p>
+    </div>
+  </div>
+</section>
+</main>
+
+<script>
+  const stage = document.querySelector('.sh-stage');
+  const screens = [...stage.querySelectorAll('[data-screen]')];
+  const screenSelect = document.getElementById('sh-screen');
+  const stateSelect = document.getElementById('sh-state');
+  const vpBtn = document.getElementById('sh-vp');
+  const themeCtl = document.getElementById('sh-theme');
+  const themeBtns = [...themeCtl.querySelectorAll('button')];
+  let current = null;
+  let currentStates = [];
+
+  screens.forEach(s => {
+    const option = document.createElement('option');
+    option.textContent = s.dataset.title || s.dataset.screen;
+    option.value = s.dataset.screen;
+    screenSelect.append(option);
+  });
+  screenSelect.onchange = () => show(screenSelect.value);
+
+  function show(slug) {
+    current = screens.find(s => s.dataset.screen === slug) || screens[0];
+    screens.forEach(s => s.hidden = s !== current);
+    screenSelect.value = current.dataset.screen;
+    if (!document.getElementById(location.hash.slice(1)) || screens.includes(document.getElementById(location.hash.slice(1)))) history.replaceState(null, '', '#' + current.dataset.screen);
+    buildStates();
+  }
+
+  function buildStates() {
+    const declared = (current.dataset.states || '').split(',').map(x => x.trim()).filter(Boolean);
+    currentStates = ['Default', ...declared.filter(name => name !== 'Default')];
+    stateSelect.innerHTML = '';
+    currentStates.forEach(name => {
+      const option = document.createElement('option');
+      option.textContent = name;
+      option.value = name;
+      stateSelect.append(option);
+    });
+    applyState('Default');
+  }
+
+  function applyState(name) {
+    const active = currentStates.includes(name) ? name : 'Default';
+    current.querySelectorAll('[data-when]').forEach(el => {
+      el.hidden = !el.dataset.when.split(',').map(x => x.trim()).includes(active);
+    });
+    stateSelect.value = active;
+  }
+  stateSelect.onchange = () => applyState(stateSelect.value);
+
+  window.prototypeShell = {
+    showScreen: show,
+    setState: applyState,
+    getScreen: () => current?.dataset.screen,
+    getState: () => stateSelect.value
+  };
+
+  const VPS = ['full', '390', '768'];
+  let vp = VPS.find(v => document.body.classList.contains('sh-vp-' + v)) || 'full';
+  function applyVp() {
+    VPS.forEach(v => document.body.classList.toggle('sh-vp-' + v, v === vp && v !== 'full'));
+    vpBtn.textContent = 'vp: ' + vp + ' (m)';
+    vpBtn.classList.toggle('on', vp !== 'full');
+  }
+  vpBtn.onclick = () => { vp = VPS[(VPS.indexOf(vp) + 1) % VPS.length]; applyVp(); };
+  applyVp();
+
+  const hasDark = [...document.styleSheets].some(sheet => {
+    try {
+      return [...sheet.cssRules].some(rule => (rule.selectorText || '')
+        .split(',').some(part => /\.sh-theme-dark$/.test(part.trim())));
+    } catch { return false }
+  });
+  let dark = false;
+  function applyTheme() {
+    document.documentElement.classList.toggle('sh-theme-dark', dark);
+    document.body.classList.toggle('sh-theme-dark', dark);
+    themeBtns.forEach(b => b.classList.toggle('on', (b.dataset.theme === 'dark') === dark));
+  }
+  themeCtl.hidden = !hasDark;
+  themeBtns.forEach(b => b.onclick = () => { dark = b.dataset.theme === 'dark'; applyTheme(); });
+  applyTheme();
+
+  addEventListener('keydown', e => {
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const i = screens.indexOf(current);
+    if (e.key === 'ArrowRight') show(screens[(i + 1) % screens.length].dataset.screen);
+    if (e.key === 'ArrowLeft') show(screens[(i - 1 + screens.length) % screens.length].dataset.screen);
+    if (e.key === 'm') vpBtn.click();
+    if (e.key === 't' && !themeCtl.hidden) { dark = !dark; applyTheme(); }
+  });
+
+  addEventListener('hashchange', () => { if (screens.some(s => s.dataset.screen === location.hash.slice(1))) show(location.hash.slice(1)); });
+  show(location.hash.slice(1));
+</script>
