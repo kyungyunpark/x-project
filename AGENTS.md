@@ -25,3 +25,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - 실행 중인 앱의 런타임 검증은 `next-dev-loop` 스킬(`/_next/mcp` + `agent-browser`)로 한다. 브라우저 확인을 요구하는 다른 스킬(`implement`, `build-prototype` 등)도 같은 도구를 쓴다.
 - `agent-browser`를 세션에서 처음 쓰기 전에 `agent-browser skills get core`를 실행해 설치된 버전의 사용법을 읽고 따른다.
 - Playwright(`e2e/*.spec.ts`, `bun run test:e2e`)는 반복 실행할 E2E 테스트 코드 전용이다. 런타임 검증을 Playwright 스크립트로 대신하지 않는다.
+
+## Issue tracker
+
+- 저장소: kyungyunpark/x-project의 GitHub Issues
+- spec의 Post-release check 항목은 병합 뒤 이슈로 하나씩 열고, 본문에 어느 spec의 어느 항목인지 적는다.
+- 배포 주소에서 확인하는 완료 기준은 이슈를 닫기 전에 확인 시각을 본문에 남긴다.
