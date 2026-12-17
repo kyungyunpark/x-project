@@ -16,8 +16,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "눈 남은 산",
-  description: "걸을 높이에 지금 눈이 남아 있는지 예보 값으로 판정합니다.",
+  title: "눈은 몇 미터부터",
+  description: "걸을 높이에 눈이 남아 있는지, 지역 격자 적설량과 기상청 공식 고도로 보정한 기온으로 판정합니다",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

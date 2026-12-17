@@ -1,3 +1,17 @@
+# 눈은 몇 미터부터
+
+걸을 높이에 눈이 남아 있는지, 지역 격자 적설량과 기상청 공식 고도로 보정한 기온으로 판정합니다. 예보 값이고 실측이 아닙니다.
+
+- 배포: https://x-project-rho.vercel.app
+- 판정: 후보마다 정상과 입구 두 높이를 놓고 ① 그 지역 격자 적설량 0.05m 이상 ② 기상청 공식 고도로 1km당 6.5℃ 보정한 오늘 최저기온 -4℃ 이하. 둘 다 충족해야 "눈 남아 있음"이고, 판정 문구에 높이 숫자를 함께 보여 줍니다
+- 강풍(오늘 최대 풍속 35km/h 이상)은 판정을 바꾸지 않고 단서로만 표시합니다
+- 데이터: Open-Meteo ICON (API 키 불필요), 지점 16곳은 기상청 산악예보 지점 표의 원본 좌표와 공식 고도를 그대로 썼습니다
+- 적설 깊이는 격자 값이라 같은 산에서 높이가 달라도 같은 값이 나옵니다. 그래서 눈이 왔는지는 격자 적설량으로, 남아 있는지는 그 높이 기온으로 가릅니다
+- 포함하지 않은 것: 로그인, 데이터베이스, API 키, 출발지 소요 시간
+- 상세: PRODUCT.md, docs/specs/snow-check-first-loop/spec.md, docs/specs/snow-check-first-loop/spots.md
+
+---
+
 # Claude Code Playbook Template
 
 [![Claude Hunt](https://img.shields.io/badge/Claude_Hunt-강의-000000)](https://www.claude-hunt.com)

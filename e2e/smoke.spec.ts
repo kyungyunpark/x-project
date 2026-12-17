@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
 test("산 후보 목록이 스냅숏 기준 순서와 높이가 들어간 판정으로 보인다", async ({ page }) => {
   await page.goto("/");
 
-  await expect(page).toHaveTitle("눈 남은 산");
+  await expect(page).toHaveTitle("눈은 몇 미터부터");
   await expect(page.getByText("적설 기준 시각 2026-12-17 11:00 (한국 시간)", { exact: false })).toBeVisible();
 
   const titles = page.getByRole("article").getByRole("heading", { level: 2 });
