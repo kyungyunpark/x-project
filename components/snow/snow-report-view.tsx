@@ -54,7 +54,7 @@ function Condition({ label, value, ok, detail }: { label: string; value: ReactNo
       <dt className="text-sm text-muted-foreground">{label}</dt>
       <dd className="flex flex-col gap-1">
         <div className="flex flex-wrap items-center gap-2">
-          {value}
+          {value}{" "}
           <MetBadge ok={ok} />
         </div>
         <p className="text-sm text-muted-foreground">{detail}</p>
@@ -91,7 +91,7 @@ function HeightRow({ h, thresholds, idPrefix }: { h: HeightReport; thresholds: T
           label="② 그 높이의 최저기온"
           value={
             <span className="flex items-baseline gap-1">
-              <span className="text-sm font-medium text-muted-foreground">보정 후</span>
+              <span className="text-sm font-medium text-muted-foreground">보정 후</span>{" "}
               <span className="text-xl font-semibold tabular-nums">{temp(h.correctedMinTempC, 2)}</span>
             </span>
           }
